@@ -72,6 +72,8 @@ REGIONS: dict[str, dict] = {
     "california": {"label": "California / US West", "bbox": (-124.6, 32.0, -114.0, 42.3)},
     "us_west":    {"label": "US West",             "bbox": (-125.0, 31.0, -102.0, 49.2)},
     "conus":      {"label": "Continental US",      "bbox": (-125.0, 24.0, -66.5, 49.0)},
+    # Texas to Virginia: the Lillie Earth Intelligence US market (docs/25).
+    "us_south":   {"label": "US South",            "bbox": (-106.7, 24.4, -75.2, 37.0)},
     "canada":     {"label": "Canada",              "bbox": (-141.0, 49.0, -52.0, 83.5)},
     "europe":     {"label": "Europe",              "bbox": (-25.0, 34.0, 45.0, 72.0)},
 }
@@ -541,8 +543,45 @@ def _refresh_loop(interval_s: float) -> None:
 from fastapi import Body, FastAPI, Query, Response  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
 
+# ---------------------------------------------------------- Public showcase mode
+# VHAGAR_PUBLIC=1 turns this service into the public showcase hosted for
+# lillieearthintelligence.com (vhagar.lillieearthintelligence.com). It is OFF by
+# default, so Render and local runs are unchanged. In public mode:
+#   * diagnostic, interactive-docs and non-wildfire demo routes return 404;
+#   * portfolio uploads are capped (VHAGAR_PUBLIC_MAX_PORTFOLIO, default 500),
+#     so an anonymous visitor cannot load a shared server;
+#   * the console opens on the US South and shows only observed products
+#     (experimental and research tiers stay in the internal console).
+_PUBLIC_BLOCKED_PREFIXES = ("/api/debug", "/api/parcel", "/parcel", "/docs", "/redoc",
+                            "/openapi.json")
+
+
+def _public() -> bool:
+    return os.environ.get("VHAGAR_PUBLIC", "").strip().lower() in ("1", "true", "yes")
+
+
+def _portfolio_cap() -> int:
+    if not _public():
+        return 20000
+    try:
+        return max(1, int(os.environ.get("VHAGAR_PUBLIC_MAX_PORTFOLIO", "500")))
+    except ValueError:
+        return 500
+
+
 app = FastAPI(title="VHAGAR fire API", version="0.1",
-              description="Real GOES FDC detections and clustered fire events.")
+              description="Real GOES FDC detections and clustered fire events.",
+              docs_url=None if _public() else "/docs",
+              redoc_url=None if _public() else "/redoc",
+              openapi_url=None if _public() else "/openapi.json")
+
+
+@app.middleware("http")
+async def _public_guard(request, call_next):
+    """In public mode, hide routes that are not part of the wildfire showcase."""
+    if _public() and request.url.path.startswith(_PUBLIC_BLOCKED_PREFIXES):
+        return JSONResponse({"status": "not_found"}, status_code=404)
+    return await call_next(request)
 
 
 @app.exception_handler(FileNotFoundError)
@@ -748,6 +787,10 @@ def intersect(payload: dict = Body(...)):
         return JSONResponse({"status": "bad_request",
                              "detail": "portfolio must be a non-empty list of {lat, lon}"},
                             status_code=400)
+    if len(portfolio) > _portfolio_cap():
+        return JSONResponse({"status": "too_large",
+                             "detail": f"portfolio capped at {_portfolio_cap()} locations"},
+                            status_code=413)
     region = payload.get("region", "california")
     days = int(payload.get("days", 3))
     buffer_m = float(payload.get("buffer_m", 1000.0))
@@ -824,8 +867,9 @@ def evidence_pack(payload: dict = Body(...)):
         return JSONResponse({"status": "bad_request",
                              "detail": "portfolio must be a non-empty list of locations"},
                             status_code=400)
-    if len(portfolio) > 20000:
-        return JSONResponse({"status": "too_large", "detail": "portfolio capped at 20000 locations"},
+    if len(portfolio) > _portfolio_cap():
+        return JSONResponse({"status": "too_large",
+                             "detail": f"portfolio capped at {_portfolio_cap()} locations"},
                             status_code=413)
     region = payload.get("region", "california")
     days = int(payload.get("days", 3))
@@ -976,6 +1020,9 @@ def console():
     from fastapi.responses import HTMLResponse
     html = CONSOLE.read_text(encoding="utf-8")
     html = html.replace("__MAPBOX_TOKEN__", os.environ.get("VHAGAR_MAPBOX_TOKEN", ""))
+    if _public():
+        flag = '<script>window.VHAGAR_PUBLIC=true;window.VHAGAR_DEFAULT_REGION="us_south";</script>'
+        html = html.replace("</head>", flag + "</head>", 1)
     return HTMLResponse(html)
 
 
@@ -1224,5 +1271,8 @@ def danger(dryness: float = Query(0.6, ge=0, le=1), fuel: float = Query(0.6, ge=
 
 @app.get("/")
 def root():
+    if _public():
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse("/console", status_code=302)
     return {"service": "VHAGAR fire API", "console": "/console",
             "health": "/api/health", "danger": "/v1/danger", "docs": "/docs"}

@@ -23,6 +23,7 @@ RUN pip install \
 COPY src/ ./src/
 COPY serve/ ./serve/
 COPY vhagar_console.html ./vhagar_console.html
+COPY vhagar_evidence.html ./vhagar_evidence.html
 COPY brand/ ./brand/
 
 EXPOSE 8000

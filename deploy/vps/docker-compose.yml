@@ -1,0 +1,50 @@
+# VHAGAR public showcase: vhagar.lillieearthintelligence.com
+#
+# Runs on the same Hetzner VPS as the Lillie dashboard, behind the same
+# Cloudflare Tunnel. Port 8100 is bound to 127.0.0.1 only: the VPS keeps zero
+# open web ports. Full runbook: docs/31_PUBLIC_HOSTING.md.
+#
+#   cd ~/vhagar/deploy/vps
+#   docker compose up -d --build      # first time and after code changes
+#   docker compose logs -f vhagar     # tail logs
+#
+# Secrets (the Mapbox token) go in deploy/vps/.env on the server, never in git.
+
+services:
+  vhagar:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: vhagar-public:latest
+    container_name: vhagar-public
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8100:8000"
+    env_file:
+      - .env
+    environment:
+      - PYTHONUNBUFFERED=1
+      # Public showcase mode: hides debug, docs and demo routes, caps uploads,
+      # opens on the US South, shows observed products only (serve/vhagar_api.py).
+      - VHAGAR_PUBLIC=1
+      - VHAGAR_PUBLIC_MAX_PORTFOLIO=500
+      # Live feed: the rolling snapshot the live-snapshot workflow publishes
+      # every 30 min; re-pulled every 10 min while the service runs.
+      - VHAGAR_SNAPSHOT_URL=https://github.com/Ibekwemmanuel7/VHAGAR/releases/download/live-snapshot/snapshot.tgz
+      - VHAGAR_FROZEN=1
+      - VHAGAR_WEATHER=1
+      - VHAGAR_REFRESH_SEC=600
+    # A public page must never starve the Lillie dashboard on the same 4 GB VPS.
+    mem_limit: 1g
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5).status == 200 else 1)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -3,6 +3,24 @@
 Last updated: 2026-10-08. Keep this file current. It is the single place to look
 before starting a session, and the place to update before ending one.
 
+## Public showcase hosting: vhagar.lillieearthintelligence.com (2026-12-07)
+
+Decision (Chidi): VHAGAR is hosted on the Lillie Earth website as a PUBLIC showcase, with the
+live console on the Hetzner VPS (second container behind the existing Cloudflare Tunnel), not
+on Render. Runbook: docs/31_PUBLIC_HOSTING.md. NOT deployed yet; Chidi runs git and the deploy.
+Code: `serve/vhagar_api.py` public mode (VHAGAR_PUBLIC=1, off by default): hides /api/debug,
+/docs, /redoc, /openapi.json, /parcel, /api/parcel (404); portfolio cap 500
+(VHAGAR_PUBLIC_MAX_PORTFOLIO); / redirects to /console; new region `us_south` (Texas to
+Virginia). `vhagar_console.html`: US South region; in public mode opens on US South, tier chip
+"Observed" only, no Spread tab, danger strip shows FWI only (the image has no trained danger
+artifacts, /v1/danger returns demo values there). Dockerfile now copies vhagar_evidence.html.
+New: deploy/vps/docker-compose.yml (127.0.0.1:8100, 1 GB, 1 CPU, healthcheck, live snapshot),
+deploy/vps/.env.example, deploy/vps/post-receive, tests/test_serve_public.py.
+Verified (Python 3.13 sandbox): 21 serving tests pass, ruff clean, console JS parses; image
+contents with only the Dockerfile packages served the live snapshot in public mode (US South 31
+live events); browser check of public and internal consoles. Not verified: docker build (Docker
+Hub blocked in sandbox), VPS, Cloudflare.
+
 ## Texas solar parcel study on real data + PostGIS mirror (2026-10-08)
 
 Review fixes (same day, after the PostGIS run):

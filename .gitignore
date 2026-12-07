@@ -70,3 +70,6 @@ PROGRESS_PRIVATE.md
 
 # Personal job-application material (not part of the project)
 interview_prep/
+
+# Public VPS deploy: secrets live only on the server
+deploy/vps/.env

@@ -1,0 +1,18 @@
+#!/bin/bash
+# Git hook for the bare repo on the VPS (~/repos/vhagar.git/hooks/post-receive).
+# A `git push prod main` from the laptop checks the code out into ~/vhagar and
+# rebuilds the public container. The server-only deploy/vps/.env is untracked,
+# so the checkout keeps it.
+set -e
+TARGET=/home/deploy/vhagar
+GIT_DIR=/home/deploy/repos/vhagar.git
+echo ">>> Deploying VHAGAR public to $TARGET"
+mkdir -p "$TARGET"
+git --work-tree="$TARGET" --git-dir="$GIT_DIR" checkout -f main
+cd "$TARGET/deploy/vps"
+if [ ! -f .env ]; then
+  echo ">>> deploy/vps/.env is missing. Copy .env.example to .env and set the token." >&2
+  exit 1
+fi
+docker compose up -d --build
+echo ">>> Deploy complete"
